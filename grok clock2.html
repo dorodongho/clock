@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="ko" data-theme="auto">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>탁상 디지털 시계</title>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <style>
+    :root{
+      --bg: #0b0f14; --fg:#e9eef3; --muted:#8a98a7; --card:#121821; --accent:#5aa9ff; --danger:#ff6464; --ok:#5cd691; --warn:#ffb020;
+    }
+    [data-theme="light"]{ --bg:#f7fafc; --fg:#0b0f14; --muted:#5b6773; --card:#ffffff; --accent:#0b6cff; --danger:#ca2b2b; --ok:#087f5b; --warn:#b7791f; }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0; background:var(--bg); color:var(--fg); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Apple SD Gothic Neo", "Noto Sans KR", Arial, "PingFang SC", "Malgun Gothic";}
+    .wrap{display:grid; grid-template-columns: 1fr; gap:16px; max-width:1100px; padding:24px; margin:0 auto}
+    .row{display:grid; grid-template-columns: repeat(12,1fr); gap:16px}
+    .card{background:var(--card); border:1px solid rgba(255,255,255,.06); border-radius:16px; padding:16px; box-shadow:0 8px 24px rgba(0,0,0,.22)}
+    .time{font-variant-numeric: tabular-nums; letter-spacing:1px}
+    .clock{font-size: clamp(48px, 9vw, 120px); font-weight:800; text-align:center}
+    .date{font-size: clamp(14px, 2.5vw, 20px); text-align:center; color:var(--muted)}
+    .center{display:flex; align-items:center; justify-content:center}
+    .btn{cursor:pointer; user-select:none; border:none; border-radius:12px; padding:12px 14px; background:rgba(255,255,255,.06); color:var(--fg); font-weight:700}
+    .btn:hover{background:rgba(255,255,255,.12)}
+    .btn:active{transform:translateY(1px)}
+    .btn.primary{background:var(--accent)}
+    .btn.ghost{background:transparent; border:1px solid rgba(255,255,255,.10)}
+    .btn.warn{background:var(--warn)}
+    .btn.danger{background:var(--danger)}
+    .grid2{display:grid; grid-template-columns: 1fr 1fr; gap:16px}
+    .big{font-size: clamp(28px, 5vw, 56px); font-weight:800}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+    .muted{color:var(--muted)}
+    .toolbar{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+    .section-title{font-weight:800; font-size:18px; letter-spacing:.2px; margin-bottom:8px}
+    .stats{display:flex; gap:16px; flex-wrap:wrap}
+    .stat{padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.06)}
+    .temp{font-size: clamp(18px, 3vw, 28px); font-weight:800}
+    .weather{display:flex; align-items:center; gap:12px}
+    .chip{display:inline-flex; align-items:center; gap:8px; padding:8px 10px; border-radius:999px; background:rgba(255,255,255,.06)}
+    .footer{opacity:.65; font-size:12px; text-align:center; margin-top:8px}
+    .hidden{display:none}
+    .grow{flex:1}
+    .progress{height:8px; width:100%; background:rgba(255,255,255,.08); border-radius:6px; overflow:hidden}
+    .progress > i{display:block; height:100%; width:0%; background:var(--accent)}
+    .kbd{font-family:ui-monospace, monospace; padding:2px 6px; border-radius:6px; border:1px solid rgba(255,255,255,.25)}
+    @media(min-width:900px){ .wrap{padding:32px} }
+    .display-row {display: flex; justify-content: space-between; align-items: center;}
+    .timer-input {display: flex; gap: 4px;}
+    .timer-part {width: 60px; text-align: center; border: 1px solid var(--muted); border-radius: 4px; padding: 4px; background: rgba(255,255,255,.06);}
+    .timer-part:focus {outline: none; border-color: var(--accent);}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row">
+      <div class="card" style="grid-column: span 12">
+        <div class="toolbar" style="justify-content: space-between">
+          <div class="toolbar" style="gap:12px">
+            <button id="toggleTheme" class="btn ghost" title="다크/라이트 전환( M )">테마</button>
+            <button id="syncNetTime" class="btn ghost" title="네트워크 기준 시각과 동기화( S )">동기화</button>
+            <span id="syncInfo" class="muted mono"></span>
+          </div>
+          <div class="toolbar">
+            <span class="chip" title="현재 위치 기반 기온">
+              <i id="weatherIcon" data-lucide="cloud" style="width:24px; height:24px;"></i>
+              <strong id="temperature" class="temp">--°C</strong>
+              <span id="locationShort" class="muted"></span>
+            </span>
+          </div>
+        </div>
+        <div class="clock time" id="clock">00:00:00</div>
+        <div class="date" id="date"></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="card" style="grid-column: span 6">
+        <div class="section-title">스톱워치</div>
+        <div class="display-row">
+          <div class="big mono" id="swDisplay">00:00.00</div>
+          <span class="muted" style="font-size:16px; white-space:nowrap;">단축키: <span class="kbd">Space</span>/<span class="kbd">R</span>/<span class="kbd">L</span></span>
+        </div>
+        <div class="toolbar" style="margin-top:8px">
+          <button id="swStartStop" class="btn primary">시작</button>
+          <button id="swLap" class="btn">랩</button>
+          <button id="swReset" class="btn ghost">리셋</button>
+          <div class="grow"></div>
+        </div>
+        <div id="swLaps" class="stats" style="margin-top:12px; max-height:180px; overflow:auto"></div>
+      </div>
+
+      <div class="card" style="grid-column: span 6">
+        <div class="section-title">타이머</div>
+        <div class="display-row">
+          <div class="big mono timer-input" id="tmDisplay">
+            <span class="timer-part" id="tmHours" contenteditable="true">00</span>:
+            <span class="timer-part" id="tmMinutes" contenteditable="true">05</span>:
+            <span class="timer-part" id="tmSeconds" contenteditable="true">00</span>
+          </div>
+          <span class="muted" style="font-size:16px; white-space:nowrap;">단축키: <span class="kbd">T</span>/<span class="kbd">Shift+R</span></span>
+        </div>
+        <div class="progress" aria-hidden="true" style="margin:8px 0 12px"><i id="tmProgress"></i></div>
+        <div class="toolbar" style="gap:8px">
+          <button id="tmSet5" class="btn">5분</button>
+          <button id="tmSet30" class="btn">30분</button>
+          <button id="tmSet60" class="btn">60분</button>
+          <div class="grow"></div>
+          <button id="tmStartStop" class="btn primary">시작</button>
+          <button id="tmReset" class="btn ghost">리셋</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="card" style="grid-column: span 12">
+        <div class="section-title">설정 & 사용 팁</div>
+        <div class="stats">
+          <div class="stat">테마 전환: <span class="kbd">M</span> 또는 버튼</div>
+          <div class="stat">네트워크 시간 동기화: <span class="kbd">S</span></div>
+          <div class="stat">전체화면: <span class="kbd">F11</span></div>
+          <div class="stat">알림/소리 허용 시 타이머 종료 알림</div>
+          <div class="stat">여러 탭 간 상태 실시간 동기화(브로드캐스트 채널)</div>
+        </div>
+        <div class="footer">시계는 시스템 시각을 사용합니다. 동기화 버튼으로 네트워크 기준 시각과의 편차를 보정할 수 있습니다.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  // ---------- Utilities ----------
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+  const fmt2 = n => String(n).padStart(2,'0');
+  const clamp = (v, a, b) => Math.min(Math.max(v,a), b);
+  const fmtClock = d => `${fmt2(d.getHours())}:${fmt2(d.getMinutes())}:${fmt2(d.getSeconds())}`;
+  const fmtKDate = d => new Intl.DateTimeFormat('ko-KR', { dateStyle:'full' }).format(d);
+  const fmtMS = (ms)=>{ const m = Math.floor(ms/60000), s = Math.floor((ms%60000)/1000), cs = Math.floor((ms%1000)/10); return `${fmt2(m)}:${fmt2(s)}.${fmt2(cs)}` };
+  const fmtHMS = (sec)=>{ const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=Math.floor(sec%60); return `${fmt2(h)}:${fmt2(m)}:${fmt2(s)}` };
+
+  // ---------- Theme ----------
+  const themeBtn = $('#toggleTheme');
+  function applyTheme(mode){ document.documentElement.setAttribute('data-theme', mode === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark':'light') : mode); localStorage.setItem('desk.theme.pref', mode); themeBtn.textContent = `테마 (${mode})`; }
+  function cycleTheme(){ const cur = localStorage.getItem('desk.theme.pref')||'auto'; const seq=['auto','dark','light']; const next = seq[(seq.indexOf(cur)+1)%seq.length]; applyTheme(next); broadcast('theme',{mode:next}); }
+  applyTheme(localStorage.getItem('desk.theme.pref')||'auto');
+  themeBtn.addEventListener('click', cycleTheme);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{ if((localStorage.getItem('desk.theme.pref')||'auto')==='auto') applyTheme('auto');});
+
+  // ---------- Network time sync ----------
+  let timeOffsetMs = Number(localStorage.getItem('desk.time.offset')||0);
+  const syncInfo = $('#syncInfo');
+  function now(){ return Date.now() + timeOffsetMs; }
+  async function syncNetworkTime(){
+    try{
+      const t0 = performance.now();
+      const r = await fetch('https://worldtimeapi.org/api/ip');
+      const t1 = performance.now();
+      const data = await r.json();
+      const serverMs = (data.unixtime * 1000);
+      const rtt = t1 - t0;
+      const corrected = serverMs + rtt/2;
+      timeOffsetMs = corrected - Date.now();
+      localStorage.setItem('desk.time.offset', String(timeOffsetMs));
+      syncInfo.textContent = `Δ ${Math.round(timeOffsetMs)} ms (RTT ${Math.round(rtt)} ms)`;
+      broadcast('netTime',{offset:timeOffsetMs});
+    }catch(e){ syncInfo.textContent = '동기화 실패'; console.error(e); }
+  }
+  $('#syncNetTime').addEventListener('click', syncNetworkTime);
+
+  // ---------- Clock ----------
+  function tickClock(){ const d = new Date(now()); $('#clock').textContent = fmtClock(d); $('#date').textContent = fmtKDate(d); document.title = $('#clock').textContent + ' · 탁상 시계'; }
+  tickClock(); setInterval(tickClock, 1000);
+
+  // ---------- Weather ----------
+  const tempEl = $('#temperature');
+  const locEl = $('#locationShort');
+  const weatherIconEl = $('#weatherIcon');
+  const weatherIcons = {
+    0: 'sun', // Clear sky
+    1: 'sun', 2: 'cloud-sun', 3: 'cloud-sun',
+    45: 'cloud-fog', 48: 'cloud-fog',
+    51: 'cloud-drizzle', 53: 'cloud-drizzle', 55: 'cloud-drizzle',
+    56: 'cloud-hail', 57: 'cloud-hail',
+    61: 'cloud-rain', 63: 'cloud-rain', 65: 'cloud-rain',
+    66: 'cloud-hail', 67: 'cloud-hail',
+    71: 'cloud-snow', 73: 'cloud-snow', 75: 'cloud-snow',
+    77: 'cloud-snow',
+    80: 'cloud-rain', 81: 'cloud-rain', 82: 'cloud-rain',
+    85: 'cloud-snow', 86: 'cloud-snow',
+    95: 'cloud-lightning', 96: 'cloud-lightning', 99: 'cloud-lightning'
+  };
+  async function fetchWeather(lat, lon){
+    try{
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&timezone=auto`;
+      const r = await fetch(url); const data = await r.json();
+      const t = data.current?.temperature_2m;
+      const code = data.current?.weather_code || 0;
+      if(typeof t === 'number'){ tempEl.textContent = `${Math.round(t)}°C`; }
+      const iconName = weatherIcons[code] || 'cloud';
+      weatherIconEl.setAttribute('data-lucide', iconName);
+      lucide.createIcons();
+    }catch(e){ console.error(e); tempEl.textContent='--°C'; }
+  }
+  function getGeo(){
+    if(!('geolocation' in navigator)) return;
+    navigator.geolocation.getCurrentPosition(async (p)=>{
+      const { latitude, longitude } = p.coords; fetchWeather(latitude, longitude);
+      locEl.textContent = `· ${latitude.toFixed(2)}, ${longitude.toFixed(2)}`;
+      localStorage.setItem('desk.geo', JSON.stringify({latitude, longitude, ts:Date.now()}));
+      broadcast('weather',{latitude, longitude});
+    }, (err)=>{ console.warn(err); locEl.textContent=''; });
+  }
+  try{ const cached = JSON.parse(localStorage.getItem('desk.geo')||'null'); if(cached){ fetchWeather(cached.latitude, cached.longitude); locEl.textContent = `· ${cached.latitude.toFixed(2)}, ${cached.longitude.toFixed(2)}`; } }catch{}
+  getGeo(); setInterval(()=>{ const cache = JSON.parse(localStorage.getItem('desk.geo')||'null'); if(cache) fetchWeather(cache.latitude, cache.longitude); }, 10*60*1000);
+  lucide.createIcons();
+
+  // ---------- Sounds & Notifications ----------
+  function shortBeep(){
+    try{
+      const ctx = new (window.AudioContext||window.webkitAudioContext)();
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type='sine'; o.frequency.value=880; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime+0.02);
+      o.start();
+      g.gain.exponentialRampToValueAtTime(0.00001, ctx.currentTime+0.4);
+      o.stop(ctx.currentTime+0.45);
+    }catch(e){}
+  }
+
+  // 음이름→Hz 변환(A4=440)
+  function midiToHz(m){ return 440 * Math.pow(2, (m - 69)/12); }
+  const NOTE = {'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'F':5,'F#':6,'Gb':6,'G':7,'G#':8,'Ab':8,'A':9,'A#':10,'Bb':10,'B':11};
+  function nameToHz(name){
+    const m = name.match(/^([A-G][b#]?)(-?\d)$/); if(!m) return null;
+    const sem = NOTE[m[1]], oct = parseInt(m[2],10);
+    const midi = (oct+1)*12 + sem;
+    return Math.round(midiToHz(midi)*100)/100;
+  }
+
+  // 멜로디 재생 (폴리포닉 지원)
+  function playMelody({notes, tempo=110, gain=0.15, wave='triangle'}){
+    if(!notes || !notes.length){ shortBeep(); return; }
+    const ctx = new (window.AudioContext||window.webkitAudioContext)();
+    const eighthSec = 60 / (tempo * 3); // 6/8 박자, 점4분음표 = tempo
+    let t = ctx.currentTime + 0.02;
+    notes.forEach((step) => {
+      const freqs = (step.freqs || []).map(nameToHz).filter(f => f != null);
+      const d = step.d || 1;
+      const dur = d * eighthSec;
+      if (freqs.length > 0) {
+        const effective_gain = gain / freqs.length;
+        freqs.forEach((f) => {
+          const o = ctx.createOscillator();
+          o.type = wave;
+          o.frequency.value = f;
+          const gn = ctx.createGain();
+          o.connect(gn);
+          gn.connect(ctx.destination);
+          gn.gain.setValueAtTime(0.0001, t);
+          gn.gain.exponentialRampToValueAtTime(effective_gain, t + 0.02);
+          gn.gain.setValueAtTime(effective_gain, t + dur - 0.05);
+          gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.start(t);
+          o.stop(t + dur + 0.1);
+        });
+      }
+      t += dur;
+    });
+  }
+
+  // 타이머 알람 멜로디
+  const TIMER_SONG = [
+    // 1마디
+    {freqs: ['Eb4', 'Ab3'], d: 2},
+    {freqs: ['C4', 'Ab5', 'Eb4'], d: 2},
+    {freqs: ['C4', 'Ab5', 'Ab3'], d: 1},
+    {freqs: ['Eb4', 'Ab4'], d: 1},
+    // 2마디
+    {freqs: ['Eb4', 'Bb5', 'Ab3'], d: 2},
+    {freqs: ['Ab5', 'C5', 'C4', 'Eb4'], d: 2},
+    {freqs: ['Bb5', 'Ab4'], d: 1},
+    {freqs: ['Ab5', 'C4', 'Eb4'], d: 1},
+    // 3마디
+    {freqs: ['Db4', 'F4', 'Db3'], d: 2},
+    {freqs: ['Ab5', 'Db4', 'F4'], d: 1},
+    {freqs: ['Bb5', 'Ab4'], d: 1},
+    {freqs: ['Ab5', 'Db4', 'F4'], d: 2},
+    // 4마디
+    {freqs: ['Eb4', 'Ab3'], d: 2},
+    {freqs: ['Ab5', 'Ab4'], d: 1},
+    {freqs: ['Eb4', 'Eb3'], d: 1},
+    {freqs: ['C4', 'C3', 'Ab4'], d: 1},
+    {freqs: ['Ab3', 'Eb3'], d: 1},
+    {freqs: [], d: 2}, // 쉼표
+  ];
+
+  // 타이머 알람 재생
+  function timerAlarm(){
+    playMelody({ notes: TIMER_SONG, tempo: 110, gain: 0.15, wave: 'triangle' });
+  }
+
+  async function notify(title, body){
+    try{ if(Notification.permission==='default'){ await Notification.requestPermission(); }
+      if(Notification.permission==='granted'){ new Notification(title, { body }); }
+    }catch(e){}
+    if('vibrate' in navigator) navigator.vibrate([200,100,200]);
+  }
+
+  // ---------- Stopwatch ----------
+  const swDisplay = $('#swDisplay');
+  const swStartStop = $('#swStartStop');
+  const swLap = $('#swLap');
+  const swReset = $('#swReset');
+  const swLaps = $('#swLaps');
+  let swStart = 0, swElapsed = Number(localStorage.getItem('desk.sw.elapsed')||0), swRunning = false, swRAF;
+  function drawSW(){ const t = swRunning ? (now() - swStart) + swElapsed : swElapsed; swDisplay.textContent = fmtMS(t); }
+  function tickSW(){ drawSW(); swRAF = requestAnimationFrame(tickSW); }
+  function startSW(){ if(swRunning) return; swRunning = true; swStart = now(); swStartStop.textContent='정지'; tickSW(); broadcast('sw',{cmd:'start', at:swStart, el:swElapsed}); }
+  function stopSW(){ if(!swRunning) return; swRunning = false; cancelAnimationFrame(swRAF); swElapsed = (now() - swStart) + swElapsed; localStorage.setItem('desk.sw.elapsed', String(swElapsed)); swStartStop.textContent='시작'; drawSW(); broadcast('sw',{cmd:'stop', el:swElapsed}); }
+  function resetSW(){ swRunning=false; cancelAnimationFrame(swRAF); swElapsed=0; localStorage.setItem('desk.sw.elapsed','0'); swDisplay.textContent='00:00.00'; swStartStop.textContent='시작'; swLaps.innerHTML=''; broadcast('sw',{cmd:'reset'}); }
+  function lapSW(){ const t = swRunning ? (now() - swStart) + swElapsed : swElapsed; const el = document.createElement('div'); el.className='chip mono'; el.textContent = `랩 ${swLaps.children.length+1}: ${fmtMS(t)}`; swLaps.prepend(el); broadcast('sw',{cmd:'lap', t}); }
+  swStartStop.onclick = ()=> swRunning ? stopSW() : startSW();
+  swReset.onclick = resetSW; swLap.onclick = lapSW; drawSW();
+
+  // ---------- Timer ----------
+  const tmHours = $('#tmHours');
+  const tmMinutes = $('#tmMinutes');
+  const tmSeconds = $('#tmSeconds');
+  const tmStartStop = $('#tmStartStop');
+  const tmReset = $('#tmReset');
+  const tmProgress = $('#tmProgress');
+  const presets = { 'tmSet5':5*60, 'tmSet30':30*60, 'tmSet60':60*60 };
+  let tmTotal = Number(localStorage.getItem('desk.tm.total')||300);
+  let tmEndAt = Number(localStorage.getItem('desk.tm.endAt')||0);
+  let tmRunning = (tmEndAt>now());
+  function getTimerSeconds() {
+    const h = parseInt(tmHours.textContent) || 0;
+    const m = parseInt(tmMinutes.textContent) || 0;
+    const s = parseInt(tmSeconds.textContent) || 0;
+    return clamp(h * 3600 + m * 60 + s, 0, 86400);
+  }
+  function setTimerDisplay(sec) {
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    tmHours.textContent = fmt2(h);
+    tmMinutes.textContent = fmt2(m);
+    tmSeconds.textContent = fmt2(s);
+  }
+  function drawTM(){ 
+    const remainingSec = tmRunning ? Math.max(0, Math.ceil((tmEndAt - now())/1000)) : tmTotal; 
+    setTimerDisplay(remainingSec);
+    const p = tmRunning ? (1 - (remainingSec / tmTotal)) : 0; tmProgress.style.width = `${clamp(p*100,0,100)}%`; 
+  }
+  let tmInt = setInterval(()=>{ if(!tmRunning) return; const left = tmEndAt - now(); if(left<=0){ tmRunning=false; drawTM(); notify('타이머 종료','설정된 시간이 완료되었습니다.'); timerAlarm(); broadcast('timer',{cmd:'done'}); } else { drawTM(); } }, 200);
+  function startTimer(){ if(tmRunning||tmTotal<=0) return; tmEndAt = now() + tmTotal*1000; localStorage.setItem('desk.tm.endAt', String(tmEndAt)); tmRunning = true; tmStartStop.textContent='정지'; drawTM(); broadcast('timer',{cmd:'start', endAt:tmEndAt, total:tmTotal}); }
+  function stopTimer(){ if(!tmRunning) return; tmRunning=false; localStorage.setItem('desk.tm.endAt','0'); tmStartStop.textContent='시작'; drawTM(); broadcast('timer',{cmd:'stop'}); }
+  function resetTimer(){ stopTimer(); drawTM(); }
+  function setTimer(sec){ tmTotal = clamp(Math.floor(sec),1,86400); localStorage.setItem('desk.tm.total', String(tmTotal)); if(!tmRunning){ drawTM(); } broadcast('timer',{cmd:'set', total:tmTotal}); }
+  tmStartStop.onclick = ()=> tmRunning ? stopTimer() : (tmTotal = getTimerSeconds(), startTimer());
+  tmReset.onclick = resetTimer;
+  Object.entries(presets).forEach(([id,sec])=> $("#"+id).onclick = ()=> setTimer(sec));
+  [tmHours, tmMinutes, tmSeconds].forEach(el => {
+    el.addEventListener('input', () => {
+      el.textContent = el.textContent.replace(/[^0-9]/g, '').slice(0,2);
+    });
+    el.addEventListener('blur', () => {
+      if (!tmRunning) {
+        tmTotal = getTimerSeconds();
+        setTimerDisplay(tmTotal);
+        localStorage.setItem('desk.tm.total', String(tmTotal));
+      }
+    });
+  });
+  if(tmRunning){ tmStartStop.textContent='정지'; }
+  drawTM();
+
+  // ---------- Cross-tab realtime sync ----------
+  const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('deskclock') : null;
+  function broadcast(type, payload){ try{ bc && bc.postMessage({type, payload, origin: location.pathname, at: Date.now()}); }catch(e){} }
+  bc && (bc.onmessage = (ev)=>{ const {type, payload} = ev.data||{}; if(type==='theme'){ applyTheme(payload.mode); }
+    if(type==='netTime'){ timeOffsetMs = payload.offset; localStorage.setItem('desk.time.offset', String(timeOffsetMs)); syncInfo.textContent = `Δ ${Math.round(timeOffsetMs)} ms`;
+      drawSW(); drawTM(); tickClock(); }
+    if(type==='sw'){
+      const {cmd} = payload; if(cmd==='start' && !swRunning){ swRunning=true; swStart = payload.at; swElapsed = payload.el||0; swStartStop.textContent='정지'; tickSW(); }
+      if(cmd==='stop' && swRunning){ swRunning=false; cancelAnimationFrame(swRAF); swElapsed = payload.el||swElapsed; localStorage.setItem('desk.sw.elapsed', String(swElapsed)); swStartStop.textContent='시작'; drawSW(); }
+      if(cmd==='reset'){ resetSW(); }
+      if(cmd==='lap'){ const el = document.createElement('div'); el.className='chip mono'; el.textContent = `랩 ${swLaps.children.length+1}: ${fmtMS(payload.t)}`; swLaps.prepend(el); }
+    }
+    if(type==='timer'){
+      const {cmd} = payload; if(cmd==='start'){ tmEndAt = payload.endAt; tmTotal = payload.total; tmRunning=true; tmStartStop.textContent='정지'; drawTM(); }
+      if(cmd==='stop'){ stopTimer(); }
+      if(cmd==='set'){ tmTotal = payload.total; localStorage.setItem('desk.tm.total', String(tmTotal)); drawTM(); }
+      if(cmd==='done'){ notify('타이머 종료','다른 탭에서 완료됨'); timerAlarm(); }
+    }
+  });
+
+  // ---------- Keyboard shortcuts ----------
+  window.addEventListener('keydown', (e)=>{
+    if(e.key===' '){ e.preventDefault(); swRunning ? stopSW() : startSW(); }
+    if(e.key==='r' || e.key==='R'){ if(e.shiftKey){ resetTimer(); } else { resetSW(); } }
+    if(e.key==='l' || e.key==='L'){ lapSW(); }
+    if(e.key==='t' || e.key==='T'){ tmRunning ? stopTimer() : startTimer(); }
+    if(e.key==='m' || e.key==='M'){ cycleTheme(); }
+    if(e.key==='s' || e.key==='S'){ syncNetworkTime(); }
+  });
+
+})();
+</script>
+</body>
+</html>
